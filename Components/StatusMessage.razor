@@ -1,0 +1,8 @@
+@if (Result != null)
+{
+    <div class="alert @(Result.Success ? "alert-success" : "alert-danger")">@Result.Message</div>
+}
+
+@code {
+    [Parameter] public Result? Result { get; set; }
+}

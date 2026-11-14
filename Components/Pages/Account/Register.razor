@@ -1,0 +1,103 @@
+@page "/register"
+@using System.ComponentModel.DataAnnotations
+@inject AuthService Auth
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Sign up</PageTitle>
+
+<h1>Sign up</h1>
+
+<div class="col-md-6">
+    @if (error != null)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+    <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label">First name</label>
+            <InputText @bind-Value="Input.FirstName" class="form-control" />
+            <ValidationMessage For="() => Input.FirstName" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Last name</label>
+            <InputText @bind-Value="Input.LastName" class="form-control" />
+            <ValidationMessage For="() => Input.LastName" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Email</label>
+            <InputText @bind-Value="Input.Email" class="form-control" />
+            <ValidationMessage For="() => Input.Email" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Membership plan</label>
+            <InputSelect @bind-Value="Input.MembershipPlanId" class="form-select">
+                <option value="0">-- Choose a plan --</option>
+                @foreach (var p in plans)
+                {
+                    <option value="@p.Id">@p.Name ($@p.MonthlyPrice.ToString("0.00")/month)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => Input.MembershipPlanId" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Username</label>
+            <InputText @bind-Value="Input.Username" class="form-control" />
+            <ValidationMessage For="() => Input.Username" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Password</label>
+            <InputText type="password" @bind-Value="Input.Password" class="form-control" />
+            <ValidationMessage For="() => Input.Password" class="text-danger" />
+        </div>
+        <button type="submit" class="btn btn-primary">Create account</button>
+    </EditForm>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private RegisterModel Input { get; set; } = new();
+
+    private List<MembershipPlan> plans = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        plans = await db.MembershipPlans.OrderBy(p => p.Name).ToListAsync();
+    }
+
+    private async Task RegisterUser()
+    {
+        var member = new Member
+        {
+            FirstName = Input.FirstName.Trim(),
+            LastName = Input.LastName.Trim(),
+            Email = Input.Email.Trim().ToLower(),
+            MembershipPlanId = Input.MembershipPlanId
+        };
+        var result = await Auth.RegisterAsync(member, Input.Username, Input.Password);
+        if (!result.Success)
+        {
+            error = result.Message;
+            return;
+        }
+        Nav.NavigateTo("/login?registered=true", forceLoad: true);
+    }
+
+    public class RegisterModel
+    {
+        [Required, StringLength(50)] public string FirstName { get; set; } = "";
+        [Required, StringLength(50)] public string LastName { get; set; } = "";
+        [Required, EmailAddress] public string Email { get; set; } = "";
+
+        [Range(1, int.MaxValue, ErrorMessage = "Please choose a membership plan.")]
+        public int MembershipPlanId { get; set; }
+
+        [Required, StringLength(30, MinimumLength = 3)]
+        public string Username { get; set; } = "";
+
+        [Required, StringLength(100, MinimumLength = 8, ErrorMessage = "Password must be at least 8 characters.")]
+        public string Password { get; set; } = "";
+    }
+}

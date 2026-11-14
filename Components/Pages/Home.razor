@@ -1,0 +1,17 @@
+@page "/"
+
+<PageTitle>Wellness Center</PageTitle>
+
+<h1>Wellness Center</h1>
+
+<AuthorizeView>
+    <Authorized>
+        <p>Welcome, @context.User.Identity?.Name. Use the menu to view the class schedule.</p>
+        <a class="btn btn-primary" href="classes">Class Schedule</a>
+    </Authorized>
+    <NotAuthorized>
+        <p>Reserve group fitness classes online.</p>
+        <a class="btn btn-primary" href="login">Log in</a>
+        <a class="btn btn-outline-primary ms-2" href="register">Sign up</a>
+    </NotAuthorized>
+</AuthorizeView>

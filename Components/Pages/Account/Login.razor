@@ -1,0 +1,79 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Log in</PageTitle>
+
+<h1>Log in</h1>
+
+<div class="row">
+    <div class="col-md-5">
+        @if (error != null)
+        {
+            <div class="alert alert-danger">@error</div>
+        }
+        <EditForm Model="Input" method="post" OnValidSubmit="LoginUser" FormName="login">
+            <DataAnnotationsValidator />
+            <div class="mb-3">
+                <label class="form-label">Username</label>
+                <InputText @bind-Value="Input.Username" class="form-control" />
+                <ValidationMessage For="() => Input.Username" class="text-danger" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Password</label>
+                <InputText type="password" @bind-Value="Input.Password" class="form-control" />
+                <ValidationMessage For="() => Input.Password" class="text-danger" />
+            </div>
+            @if (Registered)
+            {
+                <div class="alert alert-success">Account created. You can log in now.</div>
+            }
+            <button type="submit" class="btn btn-primary">Log in</button>
+            <a href="register" class="ms-3">New member? Sign up</a>
+        </EditForm>
+    </div>
+    <div class="col-md-5 offset-md-1">
+        <div class="card">
+            <div class="card-body">
+                <h5>Demo accounts</h5>
+                <p>Password for all: <b>Password1!</b></p>
+                <ul>
+                    <li>admin</li>
+                    <li>emma (member)</li>
+                    <li>noah (member)</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private LoginModel Input { get; set; } = new();
+
+    [SupplyParameterFromQuery] private bool Registered { get; set; }
+
+    private string? error;
+
+    private async Task LoginUser()
+    {
+        var principal = await Auth.ValidateAsync(Input.Username, Input.Password);
+        if (principal == null)
+        {
+            error = "Invalid username or password.";
+            return;
+        }
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        Nav.NavigateTo("/", forceLoad: true);
+    }
+
+    public class LoginModel
+    {
+        [Required] public string Username { get; set; } = "";
+        [Required] public string Password { get; set; } = "";
+    }
+}
