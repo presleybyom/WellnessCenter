@@ -1,0 +1,82 @@
+@page "/members/edit"
+@page "/members/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id == null ? "Add member" : "Edit member")</PageTitle>
+
+<h1>@(Id == null ? "Add member" : "Edit member")</h1>
+
+@if (member != null)
+{
+    <StatusMessage Result="result" />
+    <EditForm Model="member" OnValidSubmit="Save" class="col-md-6">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label">First name</label>
+            <InputText @bind-Value="member.FirstName" class="form-control" />
+            <ValidationMessage For="() => member.FirstName" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Last name</label>
+            <InputText @bind-Value="member.LastName" class="form-control" />
+            <ValidationMessage For="() => member.LastName" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Email</label>
+            <InputText @bind-Value="member.Email" class="form-control" />
+            <ValidationMessage For="() => member.Email" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Phone</label>
+            <InputText @bind-Value="member.Phone" class="form-control" />
+            <ValidationMessage For="() => member.Phone" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Membership plan</label>
+            <InputSelect @bind-Value="member.MembershipPlanId" class="form-select">
+                <option value="0">-- Choose a plan --</option>
+                @foreach (var p in plans)
+                {
+                    <option value="@p.Id">@p.Name ($@p.MonthlyPrice.ToString("0.00")/month)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => member.MembershipPlanId" class="text-danger" />
+        </div>
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a href="members" class="btn btn-secondary ms-2">Cancel</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private Member? member;
+    private List<MembershipPlan> plans = new();
+    private Result? result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        plans = await db.MembershipPlans.OrderBy(p => p.Name).ToListAsync();
+        member = Id == null ? new Member() : await db.Members.FindAsync(Id.Value);
+        if (member == null) Nav.NavigateTo("members");
+    }
+
+    private async Task Save()
+    {
+        using var db = DbFactory.CreateDbContext();
+        member!.Email = member.Email.Trim().ToLower();
+        if (await db.Members.AnyAsync(m => m.Email == member.Email && m.Id != member.Id))
+        {
+            result = new(false, "Another member already uses that email.");
+            return;
+        }
+        if (member.Id == 0) db.Members.Add(member);
+        else db.Members.Update(member);
+        await db.SaveChangesAsync();
+        Nav.NavigateTo("members");
+    }
+}

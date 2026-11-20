@@ -1,0 +1,66 @@
+@page "/members"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject CenterService Center
+
+<PageTitle>Members</PageTitle>
+
+<h1>Members</h1>
+
+<StatusMessage Result="result" />
+
+<div class="row mb-3">
+    <div class="col-md-4">
+        <input class="form-control" placeholder="Search by name or email" @bind="search" @bind:event="oninput" />
+    </div>
+    <div class="col text-end">
+        <a class="btn btn-primary" href="members/edit">Add member</a>
+    </div>
+</div>
+
+<table class="table table-striped">
+    <thead>
+        <tr><th>Name</th><th>Email</th><th>Phone</th><th>Plan</th><th>Joined</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var m in Filtered)
+        {
+            <tr>
+                <td>@m.FullName</td>
+                <td>@m.Email</td>
+                <td>@m.Phone</td>
+                <td>@m.MembershipPlan?.Name</td>
+                <td>@m.JoinDate.ToShortDateString()</td>
+                <td>
+                    <a class="btn btn-sm btn-outline-primary" href="members/edit/@m.Id">Edit</a>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(m.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Member> members = new();
+    private string search = "";
+    private Result? result;
+
+    private IEnumerable<Member> Filtered => members.Where(m =>
+        m.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        m.Email.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        using var db = DbFactory.CreateDbContext();
+        members = await db.Members.Include(m => m.MembershipPlan).OrderBy(m => m.LastName).ToListAsync();
+    }
+
+    private async Task Delete(int id)
+    {
+        result = await Center.DeleteMemberAsync(id);
+        await Load();
+    }
+}
