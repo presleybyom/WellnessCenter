@@ -1,0 +1,87 @@
+@page "/classes/edit"
+@page "/classes/edit/{Id:int}"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id == null ? "Add class" : "Edit class")</PageTitle>
+
+<h1>@(Id == null ? "Add class" : "Edit class")</h1>
+
+@if (fitnessClass != null)
+{
+    <StatusMessage Result="result" />
+    <EditForm Model="fitnessClass" OnValidSubmit="Save" class="col-md-6">
+        <DataAnnotationsValidator />
+        <div class="mb-3">
+            <label class="form-label">Class name</label>
+            <InputText @bind-Value="fitnessClass.Name" class="form-control" />
+            <ValidationMessage For="() => fitnessClass.Name" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Instructor</label>
+            <InputSelect @bind-Value="fitnessClass.InstructorId" class="form-select">
+                <option value="0">-- Choose an instructor --</option>
+                @foreach (var i in instructors)
+                {
+                    <option value="@i.Id">@i.FullName</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="() => fitnessClass.InstructorId" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Start time</label>
+            <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="fitnessClass.StartTime" class="form-control" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Length (minutes)</label>
+            <InputNumber @bind-Value="fitnessClass.DurationMinutes" class="form-control" />
+            <ValidationMessage For="() => fitnessClass.DurationMinutes" class="text-danger" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Capacity</label>
+            <InputNumber @bind-Value="fitnessClass.Capacity" class="form-control" />
+            <ValidationMessage For="() => fitnessClass.Capacity" class="text-danger" />
+        </div>
+        <button type="submit" class="btn btn-primary">Save</button>
+        <a href="classes" class="btn btn-secondary ms-2">Cancel</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private FitnessClass? fitnessClass;
+    private List<Instructor> instructors = new();
+    private Result? result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        instructors = await db.Instructors.OrderBy(i => i.LastName).ToListAsync();
+        fitnessClass = Id == null ? new FitnessClass() : await db.FitnessClasses.FindAsync(Id.Value);
+        if (fitnessClass == null) Nav.NavigateTo("classes");
+    }
+
+    private async Task Save()
+    {
+        if (fitnessClass!.StartTime <= DateTime.Now)
+        {
+            result = new(false, "Classes must be scheduled in the future.");
+            return;
+        }
+        using var db = DbFactory.CreateDbContext();
+        if (fitnessClass.Id != 0 && await db.ClassBookings.CountAsync(b => b.FitnessClassId == fitnessClass.Id) > fitnessClass.Capacity)
+        {
+            result = new(false, "Capacity can't be lower than the number of people already signed up.");
+            return;
+        }
+        fitnessClass.Bookings = new();
+        fitnessClass.Instructor = null;
+        if (fitnessClass.Id == 0) db.FitnessClasses.Add(fitnessClass);
+        else db.FitnessClasses.Update(fitnessClass);
+        await db.SaveChangesAsync();
+        Nav.NavigateTo("classes");
+    }
+}

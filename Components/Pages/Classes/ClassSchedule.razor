@@ -1,0 +1,83 @@
+@page "/classes"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject CenterService Center
+
+<PageTitle>Class schedule</PageTitle>
+
+<h1>Class schedule</h1>
+
+<StatusMessage Result="result" />
+
+@if (isAdmin)
+{
+    <a class="btn btn-primary mb-3" href="classes/edit">Add class</a>
+}
+
+<table class="table">
+    <thead>
+        <tr><th>Class</th><th>Date and time</th><th>Length</th><th>Instructor</th><th>Spots left</th><th></th></tr>
+    </thead>
+    <tbody>
+        @foreach (var c in classes)
+        {
+            var left = c.Capacity - c.Bookings.Count;
+            var mine = memberId.HasValue && c.Bookings.Any(b => b.MemberId == memberId);
+            <tr class="@(mine ? "table-success" : "")">
+                <td>@c.Name</td>
+                <td>@c.StartTime.ToString("ddd M/d h:mm tt")</td>
+                <td>@c.DurationMinutes min</td>
+                <td>@c.Instructor?.FullName</td>
+                <td>@(left <= 0 ? "Full" : $"{left} of {c.Capacity}")</td>
+                <td>
+                    @if (memberId.HasValue)
+                    {
+                        if (mine)
+                        {
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Cancel(c.Id)">Cancel reservation</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-primary" disabled="@(left <= 0)" @onclick="() => Reserve(c.Id)">Reserve</button>
+                        }
+                    }
+                    @if (isAdmin)
+                    {
+                        <a class="btn btn-sm btn-outline-primary" href="classes/edit/@c.Id">Edit</a>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(c.Id)">Delete</button>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private List<FitnessClass> classes = new();
+    private int? memberId;
+    private bool isAdmin;
+    private Result? result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        memberId = AuthService.GetMemberId(user);
+        isAdmin = user.IsInRole(Roles.Admin);
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        using var db = DbFactory.CreateDbContext();
+        var now = DateTime.Now;
+        classes = await db.FitnessClasses.Include(c => c.Instructor).Include(c => c.Bookings)
+            .Where(c => c.StartTime >= now).OrderBy(c => c.StartTime).ToListAsync();
+    }
+
+    private async Task Reserve(int classId) { result = await Center.BookClassAsync(classId, memberId!.Value); await Load(); }
+    private async Task Cancel(int classId) { result = await Center.CancelBookingAsync(classId, memberId!.Value); await Load(); }
+    private async Task Delete(int classId) { result = await Center.DeleteClassAsync(classId); await Load(); }
+}
